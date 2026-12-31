@@ -124,6 +124,16 @@ def read_size(path: Path) -> tuple[int, int, str]:
                 w = struct.unpack("<H", b[0:2])[0] & 0x3FFF
                 h = struct.unpack("<H", b[2:4])[0] & 0x3FFF
                 return w, h, "webp"
+            if chunk == b"VP8L":
+                if len(head) < 25 or struct.unpack_from("<I", head, 16)[0] < 5:
+                    raise ValueError("webp: truncated VP8L header")
+                signature, bits = struct.unpack_from("<BI", head, 20)
+                if signature != 0x2F or bits >> 29:
+                    raise ValueError("webp: invalid VP8L signature or version")
+                # Two 14-bit dimensions minus one, then alpha and version bits.
+                w = 1 + (bits & 0x3FFF)
+                h = 1 + ((bits >> 14) & 0x3FFF)
+                return w, h, "webp"
             raise ValueError("webp: unsupported chunk")
     raise ValueError("unrecognised image header")
 
