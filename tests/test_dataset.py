@@ -44,6 +44,36 @@ def test_read_size_jpeg(tmp_path):
     assert read_size(p) == (800, 600, "jpeg")
 
 
+def test_scan_lossless_webp(tmp_path):
+    p = tmp_path / "portrait.webp"
+    # First 25 bytes of an 832 x 1216 lossless WebP encoded by libwebp.
+    p.write_bytes(b"RIFFJ\0\0\0WEBPVP8L>\0\0\0\x2f\x3f\xc3\x2f\x01")
+    p.with_suffix(".txt").write_text("tok, a photo", encoding="utf-8")
+    assert read_size(p) == (832, 1216, "webp")
+    report = scan(tmp_path)
+    assert report.ok
+    assert report.summary()["usable"] == 1
+
+
+def test_lossless_webp_alpha_bit_is_not_part_of_height(tmp_path):
+    p = tmp_path / "transparent.webp"
+    p.write_bytes(b"RIFF\x12\0\0\0WEBPVP8L\x06\0\0\0\x2f\xff\x3f\0\x10\0")
+    assert read_size(p) == (16384, 1, "webp")
+
+
+@pytest.mark.parametrize("size, data", [
+    (5, b"\x2f\0\0\0"),     # truncated
+    (4, b"\x2f\0\0\0\0"),  # declared chunk too short
+    (5, b"\x00\0\0\0\0"),  # wrong signature
+    (5, b"\x2f\0\0\0\x20"),  # nonzero version
+])
+def test_read_size_rejects_invalid_vp8l_header(tmp_path, size, data):
+    p = tmp_path / "invalid.webp"
+    p.write_bytes(b"RIFF\x12\0\0\0WEBPVP8L" + struct.pack("<I", size) + data)
+    with pytest.raises(ValueError):
+        read_size(p)
+
+
 def test_read_size_rejects_garbage(tmp_path):
     p = tmp_path / "x.png"
     p.write_bytes(b"not an image")
